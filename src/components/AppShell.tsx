@@ -1,0 +1,69 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { useState } from 'react';
+import { apiRequest, type PublicUser } from '@/lib/api';
+
+interface AppShellProps {
+  user: PublicUser | null;
+  children: ReactNode;
+}
+
+/** Shared top navigation bar and page container for authenticated TeamFlow routes. */
+export function AppShell({ user, children }: AppShellProps) {
+  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } finally {
+      router.push('/login');
+      router.refresh();
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex flex-col">
+      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+          <div className="flex items-center gap-6">
+            <Link
+              href="/projects"
+              className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-white"
+            >
+              TeamFlow
+            </Link>
+            <nav className="flex items-center gap-4 text-sm text-zinc-600 dark:text-zinc-400">
+              <Link
+                href="/projects"
+                className="transition-colors hover:text-zinc-950 dark:hover:text-white"
+              >
+                Projects
+              </Link>
+            </nav>
+          </div>
+          {user && (
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                {user.name} <span className="hidden sm:inline">({user.email})</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                {signingOut ? 'Signing out...' : 'Sign out'}
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">{children}</main>
+    </div>
+  );
+}
