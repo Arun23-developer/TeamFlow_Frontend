@@ -7,7 +7,7 @@ import { seedDemoData } from './seed';
 interface TeamFlowRuntimeState {
   initPromise?: Promise<{ baseUrl: string }>;
   server?: http.Server;
-  replSet?: { stop: () => Promise<void> };
+  replSet?: { stop: () => Promise<boolean> };
 }
 
 const globalForRuntime = globalThis as typeof globalThis & {

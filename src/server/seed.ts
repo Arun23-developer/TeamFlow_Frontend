@@ -33,7 +33,7 @@ export async function seedDemoData(): Promise<void> {
   });
 
   if (!project) {
-    project = await Project.create({
+    const createdProject = await Project.create({
       name: 'Core Platform Revamp',
       description: 'Unified task orchestration, RBAC enforcement, and real-time workspace UI.',
       ownerId: alice._id,
@@ -42,10 +42,11 @@ export async function seedDemoData(): Promise<void> {
         { userId: bob._id, role: 'member' },
       ],
     });
+    project = createdProject;
 
     const starterTasks = await Task.insertMany([
       {
-        projectId: project._id,
+        projectId: createdProject._id,
         title: 'Harden session cookie replay protection',
         description: 'Validate session tokens against MongoDB on every authenticated request.',
         status: 'In Progress',
@@ -56,7 +57,7 @@ export async function seedDemoData(): Promise<void> {
         version: 0,
       },
       {
-        projectId: project._id,
+        projectId: createdProject._id,
         title: 'Implement optimistic concurrency checks',
         description: 'Return 409 Conflict when PATCH requests carry a stale task version.',
         status: 'To Do',
@@ -67,7 +68,7 @@ export async function seedDemoData(): Promise<void> {
         version: 0,
       },
       {
-        projectId: project._id,
+        projectId: createdProject._id,
         title: 'Audit project activity log consistency',
         description: 'Ensure failed mutations never emit partial activity entries.',
         status: 'Backlog',
@@ -81,7 +82,7 @@ export async function seedDemoData(): Promise<void> {
 
     await ActivityLog.insertMany(
       starterTasks.map((task) => ({
-        projectId: project._id,
+        projectId: createdProject._id,
         taskId: task._id,
         actorId: alice._id,
         action: 'TASK_CREATED',

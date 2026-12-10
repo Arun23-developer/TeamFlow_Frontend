@@ -80,7 +80,7 @@ export function ProjectWorkspace() {
 
   const isOwner = Boolean(user && project && project.ownerId === user.id);
 
-  const fetchTasks = useCallback(async () => {
+  const buildTaskQuery = useCallback(() => {
     const query = new URLSearchParams();
     if (search.trim()) query.set('search', search.trim());
     if (statusFilter) query.set('status', statusFilter);
@@ -90,13 +90,16 @@ export function ProjectWorkspace() {
     query.set('sortOrder', sortOrder);
     query.set('page', String(page));
     query.set('limit', '20');
+    return query.toString();
+  }, [search, statusFilter, priorityFilter, overdueOnly, sortBy, sortOrder, page]);
 
+  const fetchTasks = useCallback(async () => {
     const data = await apiRequest<{ tasks: TaskItem[]; pagination: PaginationMeta }>(
-      `/api/projects/${projectId}/tasks?${query.toString()}`
+      `/api/projects/${projectId}/tasks?${buildTaskQuery()}`
     );
     setTasks(data.tasks);
     setPagination(data.pagination);
-  }, [projectId, search, statusFilter, priorityFilter, overdueOnly, sortBy, sortOrder, page]);
+  }, [projectId, buildTaskQuery]);
 
   const fetchActivity = useCallback(async () => {
     const data = await apiRequest<{ activities: ActivityItem[] }>(
@@ -117,14 +120,22 @@ export function ProjectWorkspace() {
 
     async function loadProject() {
       try {
-        const [{ user: currentUser }, { project: loadedProject }] = await Promise.all([
+        const [
+          { user: currentUser },
+          { project: loadedProject },
+          { members: loadedMembers },
+          { activities: loadedActivities },
+        ] = await Promise.all([
           apiRequest<{ user: PublicUser }>('/api/auth/me'),
           apiRequest<{ project: ProjectItem }>(`/api/projects/${projectId}`),
+          apiRequest<{ members: ProjectMemberProfile[] }>(`/api/projects/${projectId}/members`),
+          apiRequest<{ activities: ActivityItem[] }>(`/api/projects/${projectId}/activity`),
         ]);
         if (!active) return;
         setUser(currentUser);
         setProject(loadedProject);
-        await Promise.all([fetchMembers(), fetchTasks(), fetchActivity()]);
+        setMembers(loadedMembers);
+        setActivities(loadedActivities);
       } catch (err) {
         if (!active) return;
         if (err instanceof ApiError && err.status === 401) {
@@ -141,14 +152,31 @@ export function ProjectWorkspace() {
     return () => {
       active = false;
     };
-  }, [projectId, router, fetchMembers, fetchTasks, fetchActivity]);
+  }, [projectId, router]);
 
   useEffect(() => {
     if (!project) return;
-    void fetchTasks().catch((err) => {
-      setError(err instanceof Error ? err.message : 'Failed to refresh tasks');
-    });
-  }, [project, fetchTasks]);
+    let active = true;
+
+    async function loadTasks() {
+      try {
+        const data = await apiRequest<{ tasks: TaskItem[]; pagination: PaginationMeta }>(
+          `/api/projects/${projectId}/tasks?${buildTaskQuery()}`
+        );
+        if (!active) return;
+        setTasks(data.tasks);
+        setPagination(data.pagination);
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Failed to refresh tasks');
+      }
+    }
+
+    void loadTasks();
+    return () => {
+      active = false;
+    };
+  }, [project, projectId, buildTaskQuery]);
 
   async function handleCreateTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
