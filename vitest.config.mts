@@ -12,17 +12,6 @@ export default defineConfig({
       {
         extends: true,
         test: {
-          name: 'server',
-          environment: 'node',
-          include: ['src/server/**/*.{test,spec}.{ts,tsx}'],
-          globalSetup: ['src/server/__tests__/vitest.global-setup.ts'],
-          hookTimeout: 30000,
-          testTimeout: 30000,
-        },
-      },
-      {
-        extends: true,
-        test: {
           name: 'client',
           environment: 'jsdom',
           include: [

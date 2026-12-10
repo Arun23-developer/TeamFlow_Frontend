@@ -5,11 +5,6 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
-  serverExternalPackages: [
-    'mongodb-memory-server',
-    'mongodb-memory-server-core',
-    'cookie-parser',
-  ],
   turbopack: {
     rules: {
       "*.css": {
