@@ -1,36 +1,72 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TeamFlow Frontend (`teamflow`)
 
-## Getting Started
+Next.js 16 App Router frontend for TeamFlow collaborative project and task management.
 
-First, run the development server:
+## Environment Setup
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Copy `.env.example` to `.env` (already ignored by git):
+
+```env
+API_URL=http://localhost:5000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+All `/api/*` requests from the browser are proxied at runtime via `src/app/api/[...path]/route.ts` to `API_URL`, preserving `httpOnly` session cookies.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Development & Build
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+npm run dev
+npm run build
+npm run lint
+```
 
-## Learn More
+## Seeded Demo Accounts
 
-To learn more about Next.js, take a look at the following resources:
+Seed the backend database (5 users, 2 projects, 30 tasks across all statuses):
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm --prefix teamflow_backend run seed
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+All demo users share the password `Password123!` (also selectable directly on `/login`):
 
-## Deploy on Vercel
+| User | Email | Role Access |
+| :--- | :--- | :--- |
+| Alice Chen | `alice@teamflow.dev` | Owner of `TeamFlow Web Platform`, Member of `Mobile Companion App` |
+| Bob Patel | `bob@teamflow.dev` | Member of `TeamFlow Web Platform`, Owner of `Mobile Companion App` |
+| Carol Diaz | `carol@teamflow.dev` | Member of both projects |
+| David Kim | `david@teamflow.dev` | Member of `TeamFlow Web Platform` only |
+| Eva Brooks | `eva@teamflow.dev` | Member of `Mobile Companion App` only |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Running the Test Suite
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+From the workspace root (`TeamFlow/`), run the full backend and frontend test suite in one command:
+
+- **Bash / zsh / PowerShell 7+:**
+  ```bash
+  npm --prefix teamflow_backend test && npm --prefix teamflow test
+  ```
+- **Windows PowerShell 5.1:**
+  ```powershell
+  npm --prefix teamflow_backend test; if ($?) { npm --prefix teamflow test }
+  ```
+
+### Individual Test Commands
+
+- **Frontend component & proxy tests (Vitest + Testing Library):**
+  ```bash
+  npm --prefix teamflow test
+  ```
+- **Frontend E2E test (Playwright, requires running `teamflow_backend` + seeded DB):**
+  ```bash
+  npm --prefix teamflow run test:e2e
+  ```
+- **Backend unit & RBAC suite (no database required):**
+  ```bash
+  npm --prefix teamflow_backend run test:unit
+  ```
+- **Backend isolated MongoDB integration suite (requires `MONGO_URI_TEST`):**
+  ```bash
+  npm --prefix teamflow_backend run test:integration
+  ```

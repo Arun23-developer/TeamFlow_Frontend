@@ -9,6 +9,39 @@ interface AuthFormProps {
   mode: 'login' | 'register';
 }
 
+const DEMO_ACCOUNTS = [
+  {
+    name: 'Alice Chen',
+    email: 'alice@teamflow.dev',
+    password: 'Password123!',
+    roles: 'P1 Owner · P2 Member',
+  },
+  {
+    name: 'Bob Patel',
+    email: 'bob@teamflow.dev',
+    password: 'Password123!',
+    roles: 'P1 Member · P2 Owner',
+  },
+  {
+    name: 'Carol Diaz',
+    email: 'carol@teamflow.dev',
+    password: 'Password123!',
+    roles: 'P1 Member · P2 Member',
+  },
+  {
+    name: 'David Kim',
+    email: 'david@teamflow.dev',
+    password: 'Password123!',
+    roles: 'P1 Member only',
+  },
+  {
+    name: 'Eva Brooks',
+    email: 'eva@teamflow.dev',
+    password: 'Password123!',
+    roles: 'P2 Member only',
+  },
+] as const;
+
 /** Shared sign-in and registration form authenticating via TeamFlow session cookies. */
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
@@ -22,12 +55,37 @@ export function AuthForm({ mode }: AuthFormProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     setError(null);
+
+    const trimmedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (isRegister) {
+      if (trimmedName.length < 2 || trimmedName.length > 80) {
+        setError('Name must be between 2 and 80 characters.');
+        return;
+      }
+      if (password.length < 8 || password.length > 128) {
+        setError('Password must be between 8 and 128 characters.');
+        return;
+      }
+      if (password.trim().length === 0) {
+        setError('Password cannot be only whitespace.');
+        return;
+      }
+    } else if (!normalizedEmail || !password) {
+      setError('Email and password are required.');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
-      const body = isRegister ? { name, email, password } : { email, password };
+      const body = isRegister
+        ? { name: trimmedName, email: normalizedEmail, password }
+        : { email: normalizedEmail, password };
       await apiRequest<{ user: PublicUser }>(endpoint, {
         method: 'POST',
         body: JSON.stringify(body),
@@ -84,6 +142,9 @@ export function AuthForm({ mode }: AuthFormProps) {
                 name="name"
                 type="text"
                 required
+                minLength={2}
+                maxLength={80}
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alice Chen"
@@ -104,6 +165,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               name="email"
               type="email"
               required
+              maxLength={254}
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -124,12 +186,19 @@ export function AuthForm({ mode }: AuthFormProps) {
               name="password"
               type="password"
               required
+              minLength={isRegister ? 8 : undefined}
+              maxLength={128}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             />
+            {isRegister && (
+              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Use at least 8 characters.
+              </p>
+            )}
           </div>
 
           <button
@@ -170,6 +239,50 @@ export function AuthForm({ mode }: AuthFormProps) {
             </>
           )}
         </p>
+
+        {!isRegister && (
+          <section
+            aria-label="Seeded demo accounts"
+            className="mt-6 rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/60"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-700 dark:text-zinc-300">
+                Seeded Demo Accounts
+              </h2>
+              <code className="rounded bg-zinc-200/80 px-2 py-0.5 text-xs font-medium text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
+                Password123!
+              </code>
+            </div>
+            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              Select a seeded user to populate the login fields:
+            </p>
+            <div className="mt-2.5 grid gap-1.5">
+              {DEMO_ACCOUNTS.map((account) => (
+                <button
+                  key={account.email}
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    setEmail(account.email);
+                    setPassword(account.password);
+                    setError(null);
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-left text-xs transition-colors hover:border-indigo-400 hover:bg-indigo-50/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-indigo-500 dark:hover:bg-indigo-950/40"
+                >
+                  <span className="truncate font-medium text-zinc-900 dark:text-zinc-100">
+                    {account.name}{' '}
+                    <span className="font-normal text-zinc-500 dark:text-zinc-400">
+                      ({account.email})
+                    </span>
+                  </span>
+                  <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                    {account.roles}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

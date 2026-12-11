@@ -2,17 +2,34 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AppShell } from '@/components/AppShell';
-import { ApiError, apiRequest, type ProjectItem, type PublicUser } from '@/lib/api';
+import { ProtectedRoute } from '@/components/ProtectedRoute';
+import {
+  apiRequest,
+  formatErrorMessage,
+  getUserRefId,
+  isUnauthorizedError,
+  type ProjectItem,
+  type PublicUser,
+} from '@/lib/api';
 
 /** Authenticated projects directory listing accessible workspaces and creation flow. */
 export function ProjectsView() {
+  return (
+    <ProtectedRoute>
+      {(user) => <ProjectsDirectory user={user} />}
+    </ProtectedRoute>
+  );
+}
+
+function ProjectsDirectory({ user }: { user: PublicUser }) {
   const router = useRouter();
-  const [user, setUser] = useState<PublicUser | null>(null);
+  const routerRef = useRef(router);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [projectName, setProjectName] = useState('');
@@ -20,24 +37,24 @@ export function ProjectsView() {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
+
+  useEffect(() => {
     let active = true;
 
     async function load() {
       try {
-        const [{ user: currentUser }, { projects: list }] = await Promise.all([
-          apiRequest<{ user: PublicUser }>('/api/auth/me'),
-          apiRequest<{ projects: ProjectItem[] }>('/api/projects'),
-        ]);
+        const { projects: list } = await apiRequest<{ projects: ProjectItem[] }>('/api/projects');
         if (!active) return;
-        setUser(currentUser);
         setProjects(list);
       } catch (err) {
         if (!active) return;
-        if (err instanceof ApiError && err.status === 401) {
-          router.replace('/login');
+        if (isUnauthorizedError(err)) {
+          routerRef.current.replace('/login');
           return;
         }
-        setError(err instanceof Error ? err.message : 'Failed to load projects');
+        setError(formatErrorMessage(err, 'Failed to load projects'));
       } finally {
         if (active) setLoading(false);
       }
@@ -47,26 +64,45 @@ export function ProjectsView() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, []);
 
   async function handleCreateProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (creating) return;
     setError(null);
+    setSuccessMessage(null);
+
+    const trimmedName = projectName.trim();
+    const trimmedDesc = projectDescription.trim();
+    if (!trimmedName || trimmedName.length > 100) {
+      setError('Project name is required (max 100 characters).');
+      return;
+    }
+    if (trimmedDesc.length > 1000) {
+      setError('Project description must be 1000 characters or fewer.');
+      return;
+    }
+
     setCreating(true);
     try {
       const { project } = await apiRequest<{ project: ProjectItem }>('/api/projects', {
         method: 'POST',
         body: JSON.stringify({
-          name: projectName,
-          description: projectDescription,
+          name: trimmedName,
+          description: trimmedDesc,
         }),
       });
       setProjects((prev) => [project, ...prev]);
       setProjectName('');
       setProjectDescription('');
       setShowCreateForm(false);
+      setSuccessMessage(`Project "${project.name}" created.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create project');
+      if (isUnauthorizedError(err)) {
+        routerRef.current.replace('/login');
+        return;
+      }
+      setError(formatErrorMessage(err, 'Failed to create project'));
     } finally {
       setCreating(false);
     }
@@ -101,6 +137,23 @@ export function ProjectsView() {
         </div>
       )}
 
+      {successMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-6 flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+        >
+          <span>{successMessage}</span>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="ml-4 text-xs font-medium underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {showCreateForm && (
         <form
           onSubmit={handleCreateProject}
@@ -121,11 +174,11 @@ export function ProjectsView() {
                 id="project-name"
                 type="text"
                 required
-                maxLength={120}
+                maxLength={100}
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
                 placeholder="API Migration"
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </div>
             <div>
@@ -138,10 +191,11 @@ export function ProjectsView() {
               <input
                 id="project-desc"
                 type="text"
+                maxLength={1000}
                 value={projectDescription}
                 onChange={(e) => setProjectDescription(e.target.value)}
                 placeholder="Scope and milestones"
-                className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
               />
             </div>
           </div>
@@ -168,7 +222,7 @@ export function ProjectsView() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {projects.map((project) => {
-            const isOwner = user ? project.ownerId === user.id : false;
+            const isOwner = getUserRefId(project.ownerId) === user.id;
             return (
               <Link
                 key={project._id}

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
-import { apiRequest, type PublicUser } from '@/lib/api';
+import { logoutUser, type PublicUser } from '@/lib/api';
 
 interface AppShellProps {
   user: PublicUser | null;
@@ -17,19 +17,17 @@ export function AppShell({ user, children }: AppShellProps) {
   const [signingOut, setSigningOut] = useState(false);
 
   async function handleSignOut() {
+    if (signingOut) return;
     setSigningOut(true);
-    try {
-      await apiRequest('/api/auth/logout', { method: 'POST' });
-    } finally {
-      router.push('/login');
-      router.refresh();
-    }
+    await logoutUser();
+    router.push('/login');
+    router.refresh();
   }
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex flex-col">
       <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-6">
             <Link
               href="/projects"
@@ -44,13 +42,24 @@ export function AppShell({ user, children }: AppShellProps) {
               >
                 Projects
               </Link>
+              {user && (
+                <Link
+                  href="/profile"
+                  className="transition-colors hover:text-zinc-950 dark:hover:text-white"
+                >
+                  Profile
+                </Link>
+              )}
             </nav>
           </div>
           {user && (
             <div className="flex items-center gap-4">
-              <span className="text-sm text-zinc-600 dark:text-zinc-400">
+              <Link
+                href="/profile"
+                className="text-sm text-zinc-600 transition-colors hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-white"
+              >
                 {user.name} <span className="hidden sm:inline">({user.email})</span>
-              </span>
+              </Link>
               <button
                 type="button"
                 onClick={handleSignOut}
