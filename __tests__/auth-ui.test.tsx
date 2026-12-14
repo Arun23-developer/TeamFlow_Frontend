@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthForm } from '@/components/AuthForm';
 import { ProfileView } from '@/components/ProfileView';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
+import * as apiModule from '@/lib/api';
 import { proxy } from '@/proxy';
 
 const pushMock = vi.fn();
@@ -17,6 +18,7 @@ vi.mock('next/navigation', () => ({
     replace: replaceMock,
     refresh: refreshMock,
   }),
+  usePathname: () => '/profile',
 }));
 
 vi.mock('next/link', () => ({
@@ -44,6 +46,8 @@ describe('TeamFlow Frontend Authentication UI', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    window.history.replaceState({}, '', '/');
   });
 
   it('redirects unauthenticated users to /login without flashing protected UI', async () => {
@@ -144,7 +148,8 @@ describe('TeamFlow Frontend Authentication UI', () => {
     expect(refreshMock).toHaveBeenCalled();
   });
 
-  it('displays current user profile and triggers logout on Sign out', async () => {
+  it('displays current user profile and triggers full-reload logout on Sign out', async () => {
+    const reloadSpy = vi.spyOn(apiModule, 'redirectWithFullReload').mockImplementation(() => {});
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
@@ -170,6 +175,7 @@ describe('TeamFlow Frontend Authentication UI', () => {
     expect(screen.getByText('Member Since')).toBeTruthy();
 
     const signOutButtons = screen.getAllByRole('button', { name: 'Sign out' });
+    expect(signOutButtons).toHaveLength(1);
     fireEvent.click(signOutButtons[0]);
 
     await waitFor(() => {
@@ -180,8 +186,35 @@ describe('TeamFlow Frontend Authentication UI', () => {
           credentials: 'include',
         })
       );
-      expect(pushMock).toHaveBeenCalledWith('/login');
+      expect(reloadSpy).toHaveBeenCalledWith('/login');
     });
+  });
+
+  it('surfaces logout failure without clearing the session when /api/auth/logout errors', async () => {
+    const reloadSpy = vi.spyOn(apiModule, 'redirectWithFullReload').mockImplementation(() => {});
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        mockJsonResponse(200, {
+          user: { id: 'user-1', name: 'Alice Chen', email: 'alice@teamflow.dev' },
+        })
+      )
+      .mockResolvedValueOnce(mockJsonResponse(500, { error: { message: 'Session revoke failed' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<ProfileView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Session revoke failed');
+    });
+    expect(reloadSpy).not.toHaveBeenCalled();
+    expect((screen.getByRole('button', { name: 'Sign out' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('extracts nested backend error messages from { error: { code, message } } responses', async () => {
@@ -227,7 +260,7 @@ describe('TeamFlow Frontend Authentication UI', () => {
 
     const unauthProfile = proxy(new NextRequest('http://localhost:3000/profile'));
     expect(unauthProfile.status).toBe(307);
-    expect(unauthProfile.headers.get('location')).toBe('http://localhost:3000/login');
+    expect(unauthProfile.headers.get('location')).toBe('http://localhost:3000/login?next=%2Fprofile');
 
     const authReq = new NextRequest('http://localhost:3000/projects', {
       headers: { cookie: 'token=some-jwt-token' },
@@ -235,6 +268,20 @@ describe('TeamFlow Frontend Authentication UI', () => {
     const authRes = proxy(authReq);
     expect(authRes.status).toBe(200);
     expect(authRes.headers.get('location')).toBeNull();
+
+    const deepLinkReq = new NextRequest('http://localhost:3000/projects/proj-9?tab=tasks');
+    const deepLinkRes = proxy(deepLinkReq);
+    expect(deepLinkRes.status).toBe(307);
+    expect(deepLinkRes.headers.get('location')).toBe(
+      'http://localhost:3000/login?next=%2Fprojects%2Fproj-9%3Ftab%3Dtasks'
+    );
+
+    const prefetchReq = new NextRequest('http://localhost:3000/projects/proj-9', {
+      headers: { 'next-router-prefetch': '1' },
+    });
+    const prefetchRes = proxy(prefetchReq);
+    expect(prefetchRes.status).toBe(200);
+    expect(prefetchRes.headers.get('location')).toBeNull();
   });
 
   it('recovers from transient network failures in ProtectedRoute via Retry', async () => {
@@ -264,12 +311,28 @@ describe('TeamFlow Frontend Authentication UI', () => {
     });
   });
 
-  it('fills login email and password when choosing a seeded demo account', () => {
+  it('fills login email and password when choosing a seeded demo account and redirects to safe ?next', async () => {
+    window.history.replaceState({}, '', '/login?next=%2Fprojects%2Fabc%3Ftab%3Ddashboard');
+    const fetchMock = vi.fn().mockResolvedValue(
+      mockJsonResponse(200, {
+        user: { id: 'user-5', name: 'Eva Brooks', email: 'eva@teamflow.dev' },
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
     render(<AuthForm mode="login" />);
 
     fireEvent.click(screen.getByRole('button', { name: /Eva Brooks/i }));
 
     expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('eva@teamflow.dev');
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('Password123!');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => {
+      expect(pushMock).toHaveBeenCalledWith('/projects/abc?tab=dashboard');
+      expect((screen.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement).disabled).toBe(
+        false
+      );
+    });
   });
 });

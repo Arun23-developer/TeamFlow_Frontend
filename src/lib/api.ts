@@ -177,19 +177,31 @@ export function formatErrorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
-/** Invalidate the current session on the backend, ignoring transient network/401 errors. */
-export async function logoutUser(): Promise<void> {
+/** Perform a full browser navigation so client Activity/route caches are cleared on auth reset. */
+export function redirectWithFullReload(path: string): void {
+  window.location.assign(path);
+}
+
+/** Invalidate the current session on the backend, reporting non-401 failures clearly. */
+export async function logoutUser(): Promise<{ ok: boolean; error?: string }> {
   try {
     await apiRequest('/api/auth/logout', { method: 'POST' });
-  } catch {
-    // Always allow the client to clear local UI state and navigate to /login.
+    return { ok: true };
+  } catch (err) {
+    if (isUnauthorizedError(err)) {
+      return { ok: true };
+    }
+    return {
+      ok: false,
+      error: formatErrorMessage(err, 'Unable to sign out right now. Please try again.'),
+    };
   }
 }
 
 /** Execute a JSON request against the TeamFlow API with credentials included. */
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (init?.body && !headers.has('Content-Type')) {
+  if (typeof init?.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -205,27 +217,54 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     throw new Error('Network error: Unable to reach the server. Please check your connection and try again.');
   }
 
-  const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (response.status === 204 || response.status === 205) {
+    return {} as T;
+  }
+
+  const rawText = await response.text().catch(() => '');
+  let payload: Record<string, unknown> | null = null;
+  if (rawText.trim()) {
+    try {
+      const parsed = JSON.parse(rawText) as unknown;
+      if (parsed && typeof parsed === 'object') {
+        payload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      payload = null;
+    }
+  } else {
+    payload = {};
+  }
+
   if (!response.ok) {
     const errorObj =
-      typeof payload.error === 'object' && payload.error !== null
+      payload && typeof payload.error === 'object' && payload.error !== null
         ? (payload.error as Record<string, unknown>)
         : null;
     const errorCode = typeof errorObj?.code === 'string' ? errorObj.code : undefined;
     const serverMessage =
-      typeof payload.error === 'string'
+      payload && typeof payload.error === 'string'
         ? payload.error
         : typeof errorObj?.message === 'string'
           ? errorObj.message
-          : typeof payload.message === 'string'
+          : payload && typeof payload.message === 'string'
             ? payload.message
             : null;
+    const fallbackText =
+      !serverMessage && payload === null && rawText.trim() && !rawText.trim().startsWith('<')
+        ? rawText.trim().slice(0, 200)
+        : null;
     const message =
       serverMessage ??
+      fallbackText ??
       (response.status === 429
         ? 'Too many attempts. Please wait a moment and try again.'
         : `Request failed with status ${response.status}`);
     throw new ApiError(response.status, message, errorCode);
+  }
+
+  if (payload === null) {
+    throw new ApiError(response.status, 'Received an unexpected non-JSON response from the server.');
   }
 
   return payload as T;

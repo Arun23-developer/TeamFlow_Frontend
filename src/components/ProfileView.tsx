@@ -1,11 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
-import { logoutUser, type PublicUser } from '@/lib/api';
+import type { PublicUser } from '@/lib/api';
 
 /** Authenticated current-user profile view backed by `/api/auth/me`. */
 export function ProfileView() {
@@ -17,17 +15,6 @@ export function ProfileView() {
 }
 
 function ProfileDetails({ user }: { user: PublicUser }) {
-  const router = useRouter();
-  const [signingOut, setSigningOut] = useState(false);
-
-  async function handleSignOut() {
-    if (signingOut) return;
-    setSigningOut(true);
-    await logoutUser();
-    router.push('/login');
-    router.refresh();
-  }
-
   return (
     <AppShell user={user}>
       <div className="mb-6">
@@ -67,7 +54,7 @@ function ProfileDetails({ user }: { user: PublicUser }) {
           </div>
           <div className="flex flex-col gap-1 py-4 sm:flex-row sm:justify-between">
             <dt className="font-medium text-zinc-500 dark:text-zinc-400">User ID</dt>
-            <dd className="font-mono text-xs text-zinc-700 dark:text-zinc-300">
+            <dd className="break-all font-mono text-xs text-zinc-700 dark:text-zinc-300">
               {user.id || user._id}
             </dd>
           </div>
@@ -88,14 +75,6 @@ function ProfileDetails({ user }: { user: PublicUser }) {
           >
             View Projects
           </Link>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            disabled={signingOut}
-            className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-50"
-          >
-            {signingOut ? 'Signing out...' : 'Sign out'}
-          </button>
         </div>
       </div>
     </AppShell>

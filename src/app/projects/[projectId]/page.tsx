@@ -4,7 +4,11 @@ import { ProjectWorkspaceContent } from '@/components/ProjectWorkspace';
 export default function ProjectWorkspacePage() {
   return (
     <Suspense
-      fallback={<p className="py-12 text-center text-sm text-slate-500">Loading workspace...</p>}
+      fallback={
+        <p role="status" className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+          Loading workspace...
+        </p>
+      }
     >
       <ProjectWorkspaceContent />
     </Suspense>

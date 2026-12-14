@@ -17,6 +17,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({
     projectId: 'proj-1',
   }),
+  usePathname: () => '/projects/proj-1',
 }));
 
 vi.mock('next/link', () => ({
@@ -225,13 +226,13 @@ describe('Projects & Team Permissions Frontend UI', () => {
     expect(screen.getByLabelText('Status for Member Own Task')).toBeTruthy();
 
     // Members tab: read-only for member
-    fireEvent.click(screen.getByRole('button', { name: 'members' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'members' }));
     expect(screen.getByText('Only the project owner can add or remove project members.')).toBeTruthy();
     expect(screen.queryByLabelText('Add Team Member by Email')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
 
     // Settings tab: read-only for member
-    fireEvent.click(screen.getByRole('button', { name: 'settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'settings' }));
     expect(screen.getByText('Only the project owner can manage project settings.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save Settings' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete Project' })).toBeNull();
@@ -335,12 +336,12 @@ describe('Projects & Team Permissions Frontend UI', () => {
     });
 
     // Members tab: owner sees invite form and Remove button only for non-owner
-    fireEvent.click(screen.getByRole('button', { name: 'members' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'members' }));
     expect(screen.getByLabelText('Add Team Member by Email')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Remove' })).toHaveLength(1);
 
     // Settings tab: owner can update project name and description
-    fireEvent.click(screen.getByRole('button', { name: 'settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'settings' }));
     fireEvent.change(screen.getByLabelText('Project Name'), {
       target: { value: 'Renamed Workspace' },
     });
@@ -472,7 +473,7 @@ describe('Projects & Team Permissions Frontend UI', () => {
     expect(screen.getByText('Done: 3')).toBeTruthy();
 
     // Dashboard tab shows full breakdown, assigned-to-you list, and 10 recent activity entries
-    fireEvent.click(screen.getByRole('button', { name: 'dashboard' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'dashboard' }));
     expect(screen.getByRole('heading', { name: 'Project Dashboard' })).toBeTruthy();
     expect(screen.getByText('Completion rate: 25%')).toBeTruthy();
     expect(screen.getByText('My Assigned Urgent Task')).toBeTruthy();
@@ -750,6 +751,175 @@ describe('Projects & Team Permissions Frontend UI', () => {
     await waitFor(() => {
       expect(screen.getByText('Implement Integration Tests')).toBeTruthy();
       expect(screen.getByText('Task created.')).toBeTruthy();
+    });
+  });
+
+  it('distinguishes ProjectsView load error from empty state and supports comment deletion & Enter-key conflict guard', async () => {
+    const fetchErr = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/me') {
+        return Promise.resolve(
+          mockJsonResponse(200, {
+            user: { id: 'user-owner', name: 'Alice Owner', email: 'alice@teamflow.dev' },
+          })
+        );
+      }
+      if (url === '/api/projects') {
+        return Promise.resolve(mockJsonResponse(500, { error: { message: 'Database unavailable' } }));
+      }
+      return Promise.resolve(mockJsonResponse(404, {}));
+    });
+    vi.stubGlobal('fetch', fetchErr);
+
+    render(<ProjectsView />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Database unavailable');
+    });
+    expect(screen.queryByText(/No projects yet/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+
+    cleanup();
+    vi.unstubAllGlobals();
+
+    let patchCalls = 0;
+    let commentDeleteCalls = 0;
+    const fetchWorkspace = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/auth/me') {
+        return Promise.resolve(
+          mockJsonResponse(200, {
+            user: { id: 'user-owner', name: 'Alice Owner', email: 'alice@teamflow.dev' },
+          })
+        );
+      }
+      if (url === '/api/projects/proj-1') {
+        return Promise.resolve(
+          mockJsonResponse(200, {
+            project: {
+              _id: 'proj-1',
+              name: 'Workspace',
+              description: '',
+              ownerId: 'user-owner',
+              members: [{ userId: 'user-owner', role: 'owner' }],
+              createdAt: '2026-01-01T00:00:00.000Z',
+              updatedAt: '2026-01-01T00:00:00.000Z',
+            },
+            members: [
+              { id: 'user-owner', role: 'owner', name: 'Alice Owner', email: 'alice@teamflow.dev' },
+            ],
+          })
+        );
+      }
+      if (url.startsWith('/api/projects/proj-1/activity')) {
+        return Promise.resolve(mockJsonResponse(200, { activities: [] }));
+      }
+      if (url === '/api/projects/proj-1/dashboard') {
+        return Promise.resolve(
+          mockJsonResponse(200, {
+            project: { id: 'proj-1', name: 'Workspace', memberCount: 1 },
+            stats: {
+              totalTasks: 1,
+              completedTasks: 0,
+              overdueTasks: 0,
+              unassignedTasks: 1,
+              assignedToMeCount: 0,
+              completionRate: 0,
+              byStatus: { Backlog: 1, 'To Do': 0, 'In Progress': 0, Done: 0 },
+              byPriority: { Low: 0, Medium: 1, High: 0, Critical: 0 },
+              byAssignee: [],
+            },
+            assignedToMeTasks: [],
+            recentActivity: [],
+          })
+        );
+      }
+      if (url === '/api/projects/proj-1/tasks/task-1' && init?.method === 'PATCH') {
+        patchCalls += 1;
+        return Promise.resolve(
+          mockJsonResponse(409, { error: { code: 'CONFLICT', message: 'Stale edit rejected' } })
+        );
+      }
+      if (url.startsWith('/api/projects/proj-1/tasks')) {
+        return Promise.resolve(
+          mockJsonResponse(200, {
+            tasks: [
+              {
+                _id: 'task-1',
+                projectId: 'proj-1',
+                title: 'Commented Task',
+                description: '',
+                status: 'Backlog',
+                priority: 'Medium',
+                dueDate: '2026-12-10T23:59:59.999Z',
+                assigneeId: null,
+                createdBy: { _id: 'user-owner', name: 'Alice Owner', email: 'alice@teamflow.dev' },
+                version: 0,
+                createdAt: '2026-01-01T00:00:00.000Z',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+              },
+            ],
+            pagination: { total: 1, page: 1, limit: 20, totalPages: 1 },
+          })
+        );
+      }
+      if (url.startsWith('/api/tasks/task-1/comments?')) {
+        return Promise.resolve(
+          mockJsonResponse(200, {
+            comments: [
+              {
+                _id: 'comment-1',
+                taskId: 'task-1',
+                projectId: 'proj-1',
+                authorId: { _id: 'user-owner', name: 'Alice Owner', email: 'alice@teamflow.dev' },
+                body: 'Removable note',
+                createdAt: '2026-01-01T00:00:00.000Z',
+              },
+            ],
+            pagination: { total: 1, page: 1, limit: 50, totalPages: 1 },
+          })
+        );
+      }
+      if (url === '/api/tasks/task-1/comments/comment-1' && init?.method === 'DELETE') {
+        commentDeleteCalls += 1;
+        return Promise.resolve(mockJsonResponse(200, { message: 'Comment deleted' }));
+      }
+      return Promise.resolve(mockJsonResponse(404, {}));
+    });
+    vi.stubGlobal('fetch', fetchWorkspace);
+
+    render(<ProjectWorkspaceContent />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Commented Task')).toBeTruthy();
+    });
+
+    // Trigger 409 conflict, then verify pressing Enter / submitting the form does NOT resend stale PATCH
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => {
+      expect(screen.getByText('Stale edit rejected')).toBeTruthy();
+    });
+    expect(patchCalls).toBe(1);
+
+    const titleInput = screen.getByLabelText('Title *');
+    fireEvent.submit(titleInput.closest('form') as HTMLFormElement);
+    expect(patchCalls).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Open comments drawer and delete comment via confirmation dialog
+    fireEvent.click(screen.getByRole('button', { name: 'Comments' }));
+    await waitFor(() => {
+      expect(screen.getByText('Removable note')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Delete comment/i }));
+    expect(screen.getByRole('alertdialog')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Delete' }));
+
+    await waitFor(() => {
+      expect(commentDeleteCalls).toBe(1);
+      expect(screen.queryByText('Removable note')).toBeNull();
     });
   });
 });

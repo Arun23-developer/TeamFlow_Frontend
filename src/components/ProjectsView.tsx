@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
 import {
@@ -26,9 +26,13 @@ export function ProjectsView() {
 function ProjectsDirectory({ user }: { user: PublicUser }) {
   const router = useRouter();
   const routerRef = useRef(router);
+  const nameId = useId();
+  const descId = useId();
+
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -40,46 +44,75 @@ function ProjectsDirectory({ user }: { user: PublicUser }) {
     routerRef.current = router;
   }, [router]);
 
+  const loadProjects = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { projects: list } = await apiRequest<{ projects: ProjectItem[] }>('/api/projects');
+      setProjects(list);
+    } catch (err) {
+      if (isUnauthorizedError(err)) {
+        routerRef.current.replace('/login');
+        return;
+      }
+      setLoadError(formatErrorMessage(err, 'Failed to load projects'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
 
-    async function load() {
+    async function fetchInitialProjects() {
       try {
         const { projects: list } = await apiRequest<{ projects: ProjectItem[] }>('/api/projects');
         if (!active) return;
         setProjects(list);
+        setLoadError(null);
       } catch (err) {
         if (!active) return;
         if (isUnauthorizedError(err)) {
           routerRef.current.replace('/login');
           return;
         }
-        setError(formatErrorMessage(err, 'Failed to load projects'));
+        setLoadError(formatErrorMessage(err, 'Failed to load projects'));
       } finally {
         if (active) setLoading(false);
       }
     }
 
-    void load();
+    void fetchInitialProjects();
     return () => {
       active = false;
     };
   }, []);
 
+  function handleToggleCreateForm() {
+    setShowCreateForm((prev) => {
+      if (prev) {
+        setCreateError(null);
+        setProjectName('');
+        setProjectDescription('');
+      }
+      return !prev;
+    });
+  }
+
   async function handleCreateProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (creating) return;
-    setError(null);
+    setCreateError(null);
     setSuccessMessage(null);
 
     const trimmedName = projectName.trim();
     const trimmedDesc = projectDescription.trim();
     if (!trimmedName || trimmedName.length > 100) {
-      setError('Project name is required (max 100 characters).');
+      setCreateError('Project name is required (max 100 characters).');
       return;
     }
     if (trimmedDesc.length > 1000) {
-      setError('Project description must be 1000 characters or fewer.');
+      setCreateError('Project description must be 1000 characters or fewer.');
       return;
     }
 
@@ -102,7 +135,7 @@ function ProjectsDirectory({ user }: { user: PublicUser }) {
         routerRef.current.replace('/login');
         return;
       }
-      setError(formatErrorMessage(err, 'Failed to create project'));
+      setCreateError(formatErrorMessage(err, 'Failed to create project'));
     } finally {
       setCreating(false);
     }
@@ -121,19 +154,26 @@ function ProjectsDirectory({ user }: { user: PublicUser }) {
         </div>
         <button
           type="button"
-          onClick={() => setShowCreateForm((prev) => !prev)}
+          onClick={handleToggleCreateForm}
           className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-700"
         >
           {showCreateForm ? 'Cancel' : '+ New Project'}
         </button>
       </div>
 
-      {error && (
+      {loadError && (
         <div
           role="alert"
-          className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
         >
-          {error}
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadProjects()}
+            className="rounded-md border border-red-300 bg-white px-3 py-1 text-xs font-medium text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950"
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -162,16 +202,24 @@ function ProjectsDirectory({ user }: { user: PublicUser }) {
           <h2 className="mb-4 text-base font-semibold text-zinc-900 dark:text-zinc-100">
             Create Project
           </h2>
+          {createError && (
+            <div
+              role="alert"
+              className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300"
+            >
+              {createError}
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label
-                htmlFor="project-name"
+                htmlFor={nameId}
                 className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
               >
                 Project Name *
               </label>
               <input
-                id="project-name"
+                id={nameId}
                 type="text"
                 required
                 maxLength={100}
@@ -183,13 +231,13 @@ function ProjectsDirectory({ user }: { user: PublicUser }) {
             </div>
             <div>
               <label
-                htmlFor="project-desc"
+                htmlFor={descId}
                 className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
               >
                 Description
               </label>
               <input
-                id="project-desc"
+                id={descId}
                 type="text"
                 maxLength={1000}
                 value={projectDescription}
@@ -212,8 +260,10 @@ function ProjectsDirectory({ user }: { user: PublicUser }) {
       )}
 
       {loading ? (
-        <p className="text-sm text-zinc-500">Loading projects...</p>
-      ) : projects.length === 0 ? (
+        <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">
+          Loading projects...
+        </p>
+      ) : loadError && projects.length === 0 ? null : projects.length === 0 ? (
         <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center dark:border-zinc-800 dark:bg-zinc-900">
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
             No projects yet. Create one to start organizing tasks.
@@ -229,16 +279,16 @@ function ProjectsDirectory({ user }: { user: PublicUser }) {
                 href={`/projects/${project._id}`}
                 className="group flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-6 shadow-sm transition-all hover:border-indigo-300 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-indigo-700"
               >
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-lg font-semibold text-zinc-900 group-hover:text-indigo-600 dark:text-zinc-100 dark:group-hover:text-indigo-400">
+                    <h2 className="break-words text-lg font-semibold text-zinc-900 group-hover:text-indigo-600 dark:text-zinc-100 dark:group-hover:text-indigo-400">
                       {project.name}
                     </h2>
-                    <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                    <span className="shrink-0 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                       {isOwner ? 'Owner' : 'Member'}
                     </span>
                   </div>
-                  <p className="mt-2 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">
+                  <p className="mt-2 line-clamp-2 break-words text-sm text-zinc-600 dark:text-zinc-400">
                     {project.description || 'No description provided.'}
                   </p>
                 </div>

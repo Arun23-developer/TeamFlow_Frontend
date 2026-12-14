@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { apiRequest, isUnauthorizedError, type PublicUser } from '@/lib/api';
 
 interface ProtectedRouteProps {
@@ -38,6 +38,8 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
       } catch (err) {
         if (!active) return;
         if (isUnauthorizedError(err)) {
+          setUser(null);
+          setChecking(true);
           routerRef.current.replace('/login');
           return;
         }
@@ -102,5 +104,5 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     );
   }
 
-  return <>{children(user)}</>;
+  return <Fragment key={user.id || user._id}>{children(user)}</Fragment>;
 }

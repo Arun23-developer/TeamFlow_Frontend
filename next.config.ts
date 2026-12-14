@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  skipTrailingSlashRedirect: true,
   turbopack: {
     rules: {
       "*.css": {

@@ -2,12 +2,14 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useState, type FormEvent } from 'react';
 import { ApiError, apiRequest, type PublicUser } from '@/lib/api';
 
 interface AuthFormProps {
   mode: 'login' | 'register';
 }
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const DEMO_ACCOUNTS = [
   {
@@ -42,9 +44,29 @@ const DEMO_ACCOUNTS = [
   },
 ] as const;
 
+function resolveSafeRedirectTarget(): string {
+  if (typeof window === 'undefined') {
+    return '/projects';
+  }
+  const nextParam = new URLSearchParams(window.location.search).get('next');
+  if (
+    nextParam &&
+    nextParam.startsWith('/') &&
+    !nextParam.startsWith('//') &&
+    !/^\/login(\?|$)/.test(nextParam)
+  ) {
+    return nextParam;
+  }
+  return '/projects';
+}
+
 /** Shared sign-in and registration form authenticating via TeamFlow session cookies. */
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
+  const nameId = useId();
+  const emailId = useId();
+  const passwordId = useId();
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -52,6 +74,15 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [submitting, setSubmitting] = useState(false);
 
   const isRegister = mode === 'register';
+
+  // Reset form state when hidden by Next.js Activity boundaries across route transitions.
+  useLayoutEffect(() => {
+    return () => {
+      setSubmitting(false);
+      setPassword('');
+      setError(null);
+    };
+  }, []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,11 +92,15 @@ export function AuthForm({ mode }: AuthFormProps) {
     const trimmedName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
 
+    if (isRegister && (trimmedName.length < 2 || trimmedName.length > 80)) {
+      setError('Name must be between 2 and 80 characters.');
+      return;
+    }
+    if (!EMAIL_PATTERN.test(normalizedEmail) || normalizedEmail.length > 254) {
+      setError('Please enter a valid email address.');
+      return;
+    }
     if (isRegister) {
-      if (trimmedName.length < 2 || trimmedName.length > 80) {
-        setError('Name must be between 2 and 80 characters.');
-        return;
-      }
       if (password.length < 8 || password.length > 128) {
         setError('Password must be between 8 and 128 characters.');
         return;
@@ -74,7 +109,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         setError('Password cannot be only whitespace.');
         return;
       }
-    } else if (!normalizedEmail || !password) {
+    } else if (!password || password.length > 128) {
       setError('Email and password are required.');
       return;
     }
@@ -90,7 +125,10 @@ export function AuthForm({ mode }: AuthFormProps) {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      router.push('/projects');
+      const destination = resolveSafeRedirectTarget();
+      setPassword('');
+      setSubmitting(false);
+      router.push(destination);
       router.refresh();
     } catch (err) {
       if (err instanceof ApiError) {
@@ -132,13 +170,13 @@ export function AuthForm({ mode }: AuthFormProps) {
           {isRegister && (
             <div>
               <label
-                htmlFor="name"
+                htmlFor={nameId}
                 className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
               >
                 Name
               </label>
               <input
-                id="name"
+                id={nameId}
                 name="name"
                 type="text"
                 required
@@ -155,13 +193,13 @@ export function AuthForm({ mode }: AuthFormProps) {
 
           <div>
             <label
-              htmlFor="email"
+              htmlFor={emailId}
               className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
             >
               Email
             </label>
             <input
-              id="email"
+              id={emailId}
               name="email"
               type="email"
               required
@@ -176,13 +214,13 @@ export function AuthForm({ mode }: AuthFormProps) {
 
           <div>
             <label
-              htmlFor="password"
+              htmlFor={passwordId}
               className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
             >
               Password
             </label>
             <input
-              id="password"
+              id={passwordId}
               name="password"
               type="password"
               required
