@@ -140,11 +140,25 @@ describe('TeamFlow Frontend Authentication UI', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: ' Bob Rivera ' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'BOB@teamflow.dev' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123!' } });
+    fireEvent.change(screen.getByLabelText('Confirm Password'), {
+      target: { value: 'Password123!' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => {
       expect(pushMock).toHaveBeenCalledWith('/projects');
     });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/register',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'Bob Rivera',
+          email: 'bob@teamflow.dev',
+          password: 'Password123!',
+        }),
+      })
+    );
     expect(refreshMock).toHaveBeenCalled();
   });
 
@@ -249,6 +263,7 @@ describe('TeamFlow Frontend Authentication UI', () => {
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bob' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bob@teamflow.dev' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
+    fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: 'short' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => {
@@ -257,6 +272,9 @@ describe('TeamFlow Frontend Authentication UI', () => {
 
     for (const weakPassword of ['Password1', 'Password!', '12345678!', 'Password 1']) {
       fireEvent.change(screen.getByLabelText('Password'), { target: { value: weakPassword } });
+      fireEvent.change(screen.getByLabelText('Confirm Password'), {
+        target: { value: weakPassword },
+      });
       fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 
       await waitFor(() => {
@@ -267,6 +285,82 @@ describe('TeamFlow Frontend Authentication UI', () => {
     }
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('requires matching Confirm Password on registration and clears mismatch error on edit', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<AuthForm mode="register" />);
+
+    const passwordInput = screen.getByLabelText('Password') as HTMLInputElement;
+    const confirmInput = screen.getByLabelText('Confirm Password') as HTMLInputElement;
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bob' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bob@teamflow.dev' } });
+    fireEvent.change(passwordInput, { target: { value: 'Password123!' } });
+    fireEvent.change(confirmInput, { target: { value: 'Different123!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe('Passwords do not match.');
+    });
+    expect(confirmInput.getAttribute('aria-invalid')).toBe('true');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Editing Confirm Password clears the mismatch alert
+    fireEvent.change(confirmInput, { target: { value: 'Password123!' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // Editing Password also clears the mismatch alert
+    fireEvent.change(confirmInput, { target: { value: 'Different123!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe('Passwords do not match.');
+    });
+    fireEvent.change(passwordInput, { target: { value: 'Updated123!' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('toggles password visibility independently on register and login forms', () => {
+    const { unmount } = render(<AuthForm mode="register" />);
+
+    const regPassword = screen.getByLabelText('Password') as HTMLInputElement;
+    const regConfirm = screen.getByLabelText('Confirm Password') as HTMLInputElement;
+    expect(regPassword.type).toBe('password');
+    expect(regConfirm.type).toBe('password');
+
+    const togglePasswordBtn = screen.getByRole('button', { name: 'Show password' });
+    const toggleConfirmBtn = screen.getByRole('button', { name: 'Show confirm password' });
+    expect(togglePasswordBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(toggleConfirmBtn.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(togglePasswordBtn);
+    expect(regPassword.type).toBe('text');
+    expect(regConfirm.type).toBe('password');
+    expect(screen.getByRole('button', { name: 'Hide password' }).getAttribute('aria-pressed')).toBe(
+      'true'
+    );
+
+    fireEvent.click(toggleConfirmBtn);
+    expect(regConfirm.type).toBe('text');
+    expect(
+      screen.getByRole('button', { name: 'Hide confirm password' }).getAttribute('aria-pressed')
+    ).toBe('true');
+
+    unmount();
+
+    render(<AuthForm mode="login" />);
+    expect(screen.queryByLabelText('Confirm Password')).toBeNull();
+
+    const loginPassword = screen.getByLabelText('Password') as HTMLInputElement;
+    expect(loginPassword.type).toBe('password');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(loginPassword.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(loginPassword.type).toBe('password');
   });
 
   it('redirects unauthenticated proxy requests for /projects and /profile to /login', () => {

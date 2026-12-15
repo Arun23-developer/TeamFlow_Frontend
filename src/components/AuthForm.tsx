@@ -31,16 +31,134 @@ function resolveSafeRedirectTarget(): string {
   return '/projects';
 }
 
+interface PasswordFieldProps {
+  id: string;
+  name: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  visible: boolean;
+  onToggleVisibility: () => void;
+  toggleLabel: string;
+  autoComplete: string;
+  minLength?: number;
+  describedBy?: string;
+  invalid?: boolean;
+  hint?: string;
+}
+
+function PasswordVisibilityIcon({ visible }: { visible: boolean }) {
+  if (visible) {
+    return (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.75}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-4 w-4"
+        aria-hidden="true"
+      >
+        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-6.94" />
+        <path d="M9.9 4.24A10.94 10.94 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-3.17 4.49" />
+        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+        <path d="M1 1l22 22" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function PasswordField({
+  id,
+  name,
+  label,
+  value,
+  onChange,
+  visible,
+  onToggleVisibility,
+  toggleLabel,
+  autoComplete,
+  minLength,
+  describedBy,
+  invalid,
+  hint,
+}: PasswordFieldProps) {
+  return (
+    <div>
+      <label
+        htmlFor={id}
+        className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+      >
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          name={name}
+          type={visible ? 'text' : 'password'}
+          required
+          minLength={minLength}
+          maxLength={128}
+          autoComplete={autoComplete}
+          aria-describedby={describedBy}
+          aria-invalid={invalid || undefined}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="••••••••"
+          className="w-full rounded-lg border border-zinc-300 bg-white py-2 pl-3.5 pr-10 text-sm text-zinc-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        />
+        <button
+          type="button"
+          onClick={onToggleVisibility}
+          aria-label={toggleLabel}
+          aria-pressed={visible}
+          className="absolute inset-y-0 right-1.5 my-auto flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 transition-colors hover:text-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:text-zinc-400 dark:hover:text-zinc-200 dark:focus-visible:ring-offset-zinc-950"
+        >
+          <PasswordVisibilityIcon visible={visible} />
+        </button>
+      </div>
+      {hint && (
+        <p id={describedBy} className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Shared sign-in and registration form authenticating via TeamFlow session cookies. */
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
   const nameId = useId();
   const emailId = useId();
   const passwordId = useId();
+  const confirmPasswordId = useId();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -51,9 +169,18 @@ export function AuthForm({ mode }: AuthFormProps) {
     return () => {
       setSubmitting(false);
       setPassword('');
+      setConfirmPassword('');
+      setShowPassword(false);
+      setShowConfirmPassword(false);
       setError(null);
     };
   }, []);
+
+  function clearError(): void {
+    if (error) {
+      setError(null);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -84,6 +211,10 @@ export function AuthForm({ mode }: AuthFormProps) {
         setError('Password must include at least one letter, one number, and one symbol.');
         return;
       }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
     } else if (!password || password.length > 128) {
       setError('Email and password are required.');
       return;
@@ -102,6 +233,9 @@ export function AuthForm({ mode }: AuthFormProps) {
       });
       const destination = resolveSafeRedirectTarget();
       setPassword('');
+      setConfirmPassword('');
+      setShowPassword(false);
+      setShowConfirmPassword(false);
       setSubmitting(false);
       router.push(destination);
       router.refresh();
@@ -187,33 +321,42 @@ export function AuthForm({ mode }: AuthFormProps) {
             />
           </div>
 
-          <div>
-            <label
-              htmlFor={passwordId}
-              className="mb-1.5 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
-            >
-              Password
-            </label>
-            <input
-              id={passwordId}
-              name="password"
-              type="password"
-              required
-              minLength={isRegister ? 8 : undefined}
-              maxLength={128}
-              autoComplete={isRegister ? 'new-password' : 'current-password'}
-              aria-describedby={isRegister ? `${passwordId}-hint` : undefined}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+          <PasswordField
+            id={passwordId}
+            name="password"
+            label="Password"
+            value={password}
+            onChange={(value) => {
+              setPassword(value);
+              clearError();
+            }}
+            visible={showPassword}
+            onToggleVisibility={() => setShowPassword((prev) => !prev)}
+            toggleLabel={showPassword ? 'Hide password' : 'Show password'}
+            autoComplete={isRegister ? 'new-password' : 'current-password'}
+            minLength={isRegister ? 8 : undefined}
+            describedBy={isRegister ? `${passwordId}-hint` : undefined}
+            hint={isRegister ? 'Use at least 8 characters with letters, numbers, and symbols.' : undefined}
+          />
+
+          {isRegister && (
+            <PasswordField
+              id={confirmPasswordId}
+              name="confirmPassword"
+              label="Confirm Password"
+              value={confirmPassword}
+              onChange={(value) => {
+                setConfirmPassword(value);
+                clearError();
+              }}
+              visible={showConfirmPassword}
+              onToggleVisibility={() => setShowConfirmPassword((prev) => !prev)}
+              toggleLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+              autoComplete="new-password"
+              minLength={8}
+              invalid={error === 'Passwords do not match.'}
             />
-            {isRegister && (
-              <p id={`${passwordId}-hint`} className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Use at least 8 characters with letters, numbers, and symbols.
-              </p>
-            )}
-          </div>
+          )}
 
           <button
             type="submit"

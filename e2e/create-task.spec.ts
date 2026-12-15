@@ -4,7 +4,7 @@ test('user can log in, open a project, create a task, and see it appear', async 
   await page.goto('/login');
 
   await page.getByRole('textbox', { name: 'Email' }).fill('alice@teamflow.dev');
-  await page.getByLabel('Password').filter({ visible: true }).fill('Password123!');
+  await page.getByLabel('Password', { exact: true }).filter({ visible: true }).fill('Password123!');
   await page.getByRole('button', { name: 'Sign in' }).click();
 
   await expect(page).toHaveURL(/\/projects/);
