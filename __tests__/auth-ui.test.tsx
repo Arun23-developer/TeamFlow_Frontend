@@ -236,11 +236,15 @@ describe('TeamFlow Frontend Authentication UI', () => {
     });
   });
 
-  it('validates registration name and 8-char password before submitting', async () => {
+  it('validates registration name, 8-char length, and complexity before submitting', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
     render(<AuthForm mode="register" />);
+
+    expect(
+      screen.getByText('Use at least 8 characters with letters, numbers, and symbols.')
+    ).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Bob' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'bob@teamflow.dev' } });
@@ -250,6 +254,18 @@ describe('TeamFlow Frontend Authentication UI', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('8 and 128 characters');
     });
+
+    for (const weakPassword of ['Password1', 'Password!', '12345678!', 'Password 1']) {
+      fireEvent.change(screen.getByLabelText('Password'), { target: { value: weakPassword } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert').textContent).toContain(
+          'at least one letter, one number, and one symbol'
+        );
+      });
+    }
+
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

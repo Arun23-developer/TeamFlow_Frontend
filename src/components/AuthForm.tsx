@@ -11,6 +11,10 @@ interface AuthFormProps {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function hasRequiredPasswordComplexity(password: string): boolean {
+  return /[A-Za-z]/.test(password) && /\d/.test(password) && /[^A-Za-z0-9\s]/.test(password);
+}
+
 function resolveSafeRedirectTarget(): string {
   if (typeof window === 'undefined') {
     return '/projects';
@@ -74,6 +78,10 @@ export function AuthForm({ mode }: AuthFormProps) {
       }
       if (password.trim().length === 0) {
         setError('Password cannot be only whitespace.');
+        return;
+      }
+      if (!hasRequiredPasswordComplexity(password)) {
+        setError('Password must include at least one letter, one number, and one symbol.');
         return;
       }
     } else if (!password || password.length > 128) {
@@ -194,14 +202,15 @@ export function AuthForm({ mode }: AuthFormProps) {
               minLength={isRegister ? 8 : undefined}
               maxLength={128}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
+              aria-describedby={isRegister ? `${passwordId}-hint` : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               className="w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             />
             {isRegister && (
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                Use at least 8 characters.
+              <p id={`${passwordId}-hint`} className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                Use at least 8 characters with letters, numbers, and symbols.
               </p>
             )}
           </div>
