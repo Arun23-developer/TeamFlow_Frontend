@@ -29,7 +29,7 @@ Seed the backend database (5 users, 2 projects, 30 tasks across all statuses):
 npm --prefix teamflow_backend run seed
 ```
 
-All demo users share the password `Password123!` (also selectable directly on `/login`):
+All demo users share the password `Password123!`:
 
 | User | Email | Role Access |
 | :--- | :--- | :--- |

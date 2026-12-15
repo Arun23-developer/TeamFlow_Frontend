@@ -311,7 +311,7 @@ describe('TeamFlow Frontend Authentication UI', () => {
     });
   });
 
-  it('fills login email and password when choosing a seeded demo account and redirects to safe ?next', async () => {
+  it('does not render seeded demo accounts on /login and redirects to safe ?next after login', async () => {
     window.history.replaceState({}, '', '/login?next=%2Fprojects%2Fabc%3Ftab%3Ddashboard');
     const fetchMock = vi.fn().mockResolvedValue(
       mockJsonResponse(200, {
@@ -322,12 +322,12 @@ describe('TeamFlow Frontend Authentication UI', () => {
 
     render(<AuthForm mode="login" />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Eva Brooks/i }));
+    expect(screen.queryByText(/Seeded Demo Accounts/i)).toBeNull();
 
-    expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('eva@teamflow.dev');
-    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('Password123!');
-
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'eva@teamflow.dev' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123!' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
     await waitFor(() => {
       expect(pushMock).toHaveBeenCalledWith('/projects/abc?tab=dashboard');
       expect((screen.getByRole('button', { name: 'Sign in' }) as HTMLButtonElement).disabled).toBe(
