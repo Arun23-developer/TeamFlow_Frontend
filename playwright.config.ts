@@ -1,5 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const e2eEnv = Object.fromEntries(
+  Object.entries(process.env).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string'
+  )
+);
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -12,7 +18,7 @@ export default defineConfig({
   },
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:3000',
+    baseURL: 'http://localhost:3005',
     trace: 'on-first-retry',
   },
   projects: [
@@ -24,13 +30,22 @@ export default defineConfig({
   webServer: [
     {
       command: 'npm --prefix ../teamflow_backend run dev',
-      url: 'http://localhost:5000/api/health',
+      url: 'http://localhost:5005/api/health',
+      env: {
+        ...e2eEnv,
+        PORT: '5005',
+        CLIENT_URL: 'http://localhost:3005',
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 120000,
     },
     {
-      command: 'npm run dev',
-      url: 'http://localhost:3000/login',
+      command: 'npm run dev -- --port 3005',
+      url: 'http://localhost:3005/login',
+      env: {
+        ...e2eEnv,
+        API_URL: 'http://localhost:5005',
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 120000,
     },
