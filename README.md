@@ -43,11 +43,14 @@ All demo users share the password `Password123!`:
 
 From the workspace root (`TeamFlow/`), run the full backend and frontend test suite in one command:
 
-```bash
-npm test
-```
-
-*(Runs both `npm --prefix teamflow_backend test` and `npm --prefix teamflow test` across Bash, zsh, PowerShell 5.1, and PowerShell 7+.)*
+- **Bash / zsh / PowerShell 7+:**
+  ```bash
+  npm --prefix teamflow_backend test && npm --prefix teamflow test
+  ```
+- **Windows PowerShell 5.1:**
+  ```powershell
+  npm --prefix teamflow_backend test; if ($?) { npm --prefix teamflow test }
+  ```
 
 ### Individual Test Commands
 
